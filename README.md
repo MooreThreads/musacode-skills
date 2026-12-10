@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/MooreThreads/musacode-skills/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License" /></a>
   <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-compatible-brightgreen.svg" alt="Agent Skills" /></a>
-  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D18-blue.svg" alt="Node.js" /></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D22.20.0-blue.svg" alt="Node.js" /></a>
 </p>
 
 <p align="center">
@@ -38,6 +38,8 @@ skill-name/        # Skill package root directory
 ## Installation
 
 ### Install Skills Using `npx`
+
+Requires Node.js >= 22.20.0 (required by `skills` CLI).
 
 ```bash
 # Install a single Skill
