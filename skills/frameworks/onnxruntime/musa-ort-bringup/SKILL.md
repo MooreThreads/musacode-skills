@@ -11,39 +11,22 @@ metadata:
   hardware: ["MUSA", "MTT S5000", "MTT S4000"]
 ---
 
-# 技能 9：ONNX Runtime MUSA 五步开箱
+# ONNX Runtime MUSA 单卡拉起
 
-> 适用场景：运行自带 `.onnx` 的公开模型，或从 PyTorch 模型现场导出 ONNX 后在 MUSA 卡上跑通、防回退并完成精度对比与测速。公开参考见 [knowledge/ort-musa-official-ref.md](references/ort-musa-official-ref.md)。
+用 MUSA EP 跑通 ONNX 模型，确认核心算子实际在 MUSA 上执行，用同源输入与 ORT-CPU 对拍精度，并交付耗时、显存与复现脚本。运行路径和对照验收以用户任务为准。
 
-## 五步标准化流水线
+## 环境和模型选项
 
-### ① 探测与隔离安装（严禁污染基础 `torch`/`torch_musa`）
-1. 探测 Python 解释器（当前公开 S5000 Wheel 匹配 `x86_64` + `cp310` + MUSA SDK `4.3.8`）；若已处于摩尔线程官方 ONNXRuntime-MUSA 容器且 `ort.__version__` 含 `+musa.`，可直接复用。
-2. 否则先试新建隔离 `venv --system-site-packages`；若受限容器 `python3 -m venv` 静默失败（`rc=1`）或缺失 `ensurepip`，立即切 **`pip install --target /tmp/mc_ort_pydeps`**：
-   - 用 `curl -fsSL --retry 3` 下载并校验公开 S5000 `OrtMusaV0.27.7` Wheel 及 `SHA256SUMS`（防偶发 SSL 超时）；
-   - `pip install --no-cache-dir --no-deps ...whl`（不升级基础 `numpy`），再优先走清华 PyPI 镜像 `-i https://pypi.tuna.tsinghua.edu.cn/simple` 加 `"numpy<2"` 补全缺失纯 Python 依赖（`protobuf`、`flatbuffers`、`packaging`、`sympy`、`coloredlogs`、`onnx`）；
-   - **防 `numpy` 遮蔽**：即使带 `"numpy<2"`，`pip --target` 仍可能顺带拉出 `numpy-1.26.x` 覆盖底座，安装后务必检查并删除 `/tmp/mc_ort_pydeps/numpy*`。
-3. 检查 `ldd libonnxruntime_providers_musa.so` 确认零 `not found`；核对基础 `torch` / `torch_musa` / `numpy` 版本丝毫未变。
+- 公网 S5000 `OrtMusaV0.27.7` wheel 对应 `x86_64`、`cp310`、MUSA SDK `4.3.8`。摩尔线程官方容器中 `ort.__version__` 含 `+musa.` 且环境兼容时可直接复用。下载地址、可用于核验 wheel 的 `SHA256SUMS` 与容器见 [官方索引](references/ort-musa-official-ref.md)，SSL 偶发超时可用 `curl -fsSL --retry 3`。
+- 严禁污染基础 `torch`/`torch_musa`。需要安装时可用 `venv --system-site-packages`；受限容器 `python3 -m venv` 静默失败（`rc=1`）或缺 `ensurepip` 时可用 `pip install --target /tmp/mc_ort_pydeps`。wheel 可用 `pip install --no-cache-dir --no-deps ...whl`。若缺 `protobuf`、`flatbuffers`、`packaging`、`sympy`、`coloredlogs` 或 `onnx`，可在隔离环境加 `"numpy<2"` 补包，镜像参数为 `-i https://pypi.tuna.tsinghua.edu.cn/simple`。
+- 即使带 `"numpy<2"`，`--target` 也可能拉入 `numpy-1.26.x` 并遮蔽底座。遇 ABI 冲突可检查并移除本任务隔离目录里的 `numpy*`。EP 缺失时可用 `ldd libonnxruntime_providers_musa.so` 查 `not found`，用 `ort.__file__` 和 `ort.__version__` 查是否导错包。
+- 已有 ONNX 资产可直接使用，外部 `.onnx_data` 权重按模型相对路径放置。缺模型时可用 `镜像预取`（`HF_ENDPOINT=https://hf-mirror.com`、ModelScope）。
+- 需要导出时，Transformer 的 `attn_implementation="eager"` 可避开 `sdpa` 动态索引问题。导出参考 `torch.onnx.export(..., opset_version=17, do_constant_folding=True, dynamo=False)`。PyTorch 2.9 默认 `dynamo=True`，依赖 `onnxscript`。结构异常可用 `onnx.checker.check_model` 定位，`onnxslim` 可能影响动态轴或检测头拓扑。用 `onnx 1.23+` 的 `helper.make_model(...)` 手工建图时传 `ir_version=10`（或 `<=11`），默认生成的 `ir_version=14` 会被 ORT-MUSA `1.23` 拒载。
 
-### ② 已有 ONNX 拉取或 PyTorch 现场导出（含 Mirror-First）
-- 先按 `技能 2`（`HF_ENDPOINT=https://hf-mirror.com` → ModelScope）获取目标仓库；
-- **已有 `.onnx` 仓库**：直接定位目标 `.onnx`（及可能存在的外部 `.onnx_data` 权重同目录）；
-- **无 `.onnx` 的 PyTorch 仓库**：Transformer 类模型优先带 `attn_implementation="eager"` 加载以减少 `sdpa` 动态索引图；用 `torch.onnx.export(..., opset_version=17, do_constant_folding=True, dynamo=False)`（兼容动态输入轴 `dynamic_axes` 或官方推荐静态输入维度）导出，随后运行 `onnx.checker.check_model` 验证结构完整（先不要盲目开 `onnxslim`，防止破坏动态轴与检测头拓扑）。
+## 核心算子上卡与同源对照
 
-### ③ MUSA EP 上卡与两级防 CPU 静默回退闸（缺一判失败）
-创建会话时仅提供 `providers=[("MUSAExecutionProvider", {"device_id": 0})]` 并开启 `enable_profiling=True`：
-1. **一级严格模式（先试 `session.disable_cpu_ep_fallback=1`）**：纯视觉等算子全支持图应直接通过；
-2. **二级 Profiling 逐节点审计模式（仅当动态shape Transformer 导出因宿主 Shape/Gather/Mask 索引节点被严格模式拒收时触发）**：去掉 `disable_cpu_ep_fallback=1` 启动后解析 Profiling JSON（`cat=="Node"`），必须确认 **核心计算算子（`MatMul`/`Gemm`/`FusedMatMul`/`Conv`/`LayerNormalization`）零一落 CPU，主要算力占比（`dur`）与算子数运行在 `MUSAExecutionProvider`**；
-3. **身份与 Provider 首选门**：`ort.__version__` 含 `+musa.`、`ort.__file__` 位于隔离目录或官方容器、`sess.get_providers()[0] == "MUSAExecutionProvider"`（注：ORT 1.23+ 会在 `[1]` 自动附带 `CPUExecutionProvider`）；
-4. **真显存闭环门**：会话存活期 `mthreads-gmi` 可见非零显存，结束后归零。
-
-### ④ 同源 `.npy` 输入三端双对照（严禁各随各的随机数）
-- 先用 NumPy 固定种子生成或预处理好输入存为 `.npy`，PyTorch 侧通过 `torch.from_numpy` 读取，确保 **PyTorch / ORT-CPU / ORT-MUSA 三端逐字节共享同一份输入**：
-  - 导出类任务：**Exported-ONNX(ORT-CPU) vs 原 PyTorch** AND **ORT-MUSA vs ORT-CPU** 双双通过；
-  - 已有 ONNX 任务：**ORT-MUSA vs ORT-CPU** 通过；
-- **分任务容差基准**：FP32 连续输出 `cos >= 0.999`、`0 NaN/Inf`；半精度可按官方容差适当放宽，若 TTS 声码器出现相位偏移尝试关 `allow_tf32=0` 或转回 FP32；目标检测比集合级框 `IoU >= 0.90`；ASR/分类核验核心语义/WER。
-
-### ⑤ Demo 验证与三段式基准输出（单脚本合步 & 达标即停）
-- 尽量将「导出（如需） + 严格/Profiling 双级上卡审计 + 同源 `.npy` 双对照 + Warmup/P50/P95 计时 + Demo 输出 + 显存采样」合并在**同一个脚本**中一次跑完；
-- 上述门禁一次通过且进程退出显存回 `0 MiB` 后**立即交付收尾**，禁止追加额外对照轮次或反复微调参数；遇到 TTS 声码器相位偏移超过 3 轮仍未收敛时立即止损回报。
-- 输出实际推理结果（分类标签、句向量余量、音频/检测框等）、**Warmup / Steady-State / P50&P95 三段耗时**、显存占用与三段式复现脚本（`<= 512 KB`）。
+- 建会话可用 `providers=[("MUSAExecutionProvider", {"device_id": 0})]`。ORT 1.23+ 会自动附带 `CPUExecutionProvider`。首位 provider 和显存变化可辅助排查，核心算子实际设备可用 `enable_profiling=True` 并读 Profiling JSON 的 `cat=="Node"` 事件核实，例如 `MatMul`、`Gemm`、`FusedMatMul`、`Conv`、`LayerNormalization`。
+- 若用户要求零 CPU 回退，可用 `session.disable_cpu_ep_fallback=1`。动态 shape Transformer 的 Shape、Gather 或 Mask 等辅助节点可能让严格模式拒载。此时 profiling 可用来区分辅助节点与核心计算节点。CPU 回退测到的数不当 MUSA 的数上报。
+- 用同一份预处理输入比较 ORT-MUSA 与 ORT-CPU。可选用 NumPy 固定种子、以 `.npy` 固化输入。若任务还要验证导出一致性，可用 `torch.from_numpy` 读取同一输入，再加原 PyTorch 与 ORT-CPU 对拍。
+- 容差按任务约定。FP32 可参考 `cos >= 0.999` 和 `0 NaN/Inf`，半精度容差可按任务与官方规格调整，检测框可参考集合级 `IoU >= 0.90`，ASR 或分类可比较语义、WER 或标签。TTS 声码器遇相位偏移时可试 `allow_tf32=0` 或 FP32。
+- 交付时报告实际推理结果、耗时和显存，给可复现脚本。需要区分冷启与稳态或分析延迟分布时，可单列 warmup、稳态、P50/P95。遇到阻塞时如实回报首个清晰阻塞。

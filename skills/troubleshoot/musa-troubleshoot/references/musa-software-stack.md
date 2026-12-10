@@ -12,7 +12,7 @@ order: 20
 | GPU 与驱动 | 让系统识别并访问摩尔线程 GPU | 在宿主机用 `mthreads-gmi -L` 列卡 |
 | 编译工具与运行时 | `mcc` 编译 GPU 代码，运行时提供设备、内存和任务提交等 API | 编译失败查头文件与构建参数，加载失败查报错中的库名 |
 | 加速库 | muBLAS 做基础线性代数，muDNN 提供深度学习算子，MCCL 提供多 GPU 集合通信 | 用最小输入核对所需 API、dtype 和形状 |
-| 框架与应用 | PyTorch 经 `torch_musa` 使用 MUSA GPU，模型和应用在框架上运行 | 检查 `torch.musa.is_available()`，再实际计算一个小张量 |
+| 框架与应用 | PyTorch 经 `torch_musa` 使用 MUSA GPU，模型和应用在框架上运行 | 检查 `torch.musa.is_available`，再实际计算一个小张量 |
 
 GPU 驱动在初始化阶段报错时，先对照本次故障时段内与 GPU 驱动加载相关的内核日志行，以及目标节点当前运行的 Linux 内核版本（`uname -r`），判断驱动模块是否与正在运行的内核匹配。
 

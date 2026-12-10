@@ -13,11 +13,12 @@ metadata:
 
 # 技能 8：单机多卡大模型拉起与分布式显存/通信校验
 
-> **状态：待多卡 MUSA 主机 验证**
-> 说明：单机多卡仍是「模型拉起」场景的交付能力之一，前提为用户自有多卡 MUSA 目标 MUSA 主机（`mthreads-gmi` 可见 GPU 卡数 `>= 2`）。当前公共验证池为单卡，本技能随骨架与规范入仓，待在多卡 MUSA 主机 上完成端到端实测验证。
+> **状态：待多卡目标 MUSA 主机验证**
+> 说明：单机多卡（`参考样例`）仍是「模型拉起」场景的交付能力之一，前提为用户自有多卡 MUSA 目标 MUSA 主机（`mthreads-gmi` 可见 GPU 卡数 `>= 2`）。当前公共验证池为单卡，本技能随骨架与规范入仓，待在多卡目标 MUSA 主机上完成端到端实测验证。
 
-## 预期执行步骤（Probe >= 2 张卡时启用）
-1. **多卡拓扑探测**：运行 `mthreads-gmi` 核验可用卡数量、每卡显存及互联拓扑；探测 MCCL 通信环境变量。
-2. **TP/PP 并行度决策**：仅在单卡显存确实不足或用户明确要求多卡验证时，按卡数设定 `--tp <N>`；注意 SGLang 支持矩阵仅作先验（MoE 小模型单卡足够时不必强开 TP）。
-3. **SGLang 多卡启服与请求验证**：记录主端口与各卡显存分配均衡情况；参考已知长尾问题：若同时带 `--disable-piecewise-cuda-graph`，避免盲目再关 decode graph 退化为全 eager。
-4. **多卡优雅停服与 MCCL 噪声甄别**：按记录 `PID` 停止主进程后，若退出日志出现短暂 MCCL watchdog `invalid-device-ordinal` 属于已知退出噪声，最终以全部 `0..N-1` 号卡 `mthreads-gmi` 显存回 `0 MiB` 为唯一清场准出标准。
+## 按需参考
+
+- `mthreads-gmi` 可查可见卡数与显存，通信问题可查互联拓扑和 MCCL 环境。
+- 单卡显存不足或用户需要多卡时，可按可用卡数选择 `--tp <N>`。MUSA SGLang 支持矩阵可作模型兼容性参考。
+- 已带 `--disable-piecewise-cuda-graph` 时，再关闭 decode graph 可能退到全 eager。可按任务查看各卡显存分配。
+- 按记录的 `PID` 停止本任务启动的服务。退出时短暂的 MCCL watchdog `invalid-device-ordinal` 可能只是退出噪声，`mthreads-gmi` 可用于查看各卡实际释放情况。

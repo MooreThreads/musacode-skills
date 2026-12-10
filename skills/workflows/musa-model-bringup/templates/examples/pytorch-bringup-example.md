@@ -1,6 +1,6 @@
-# T1 示例交付报告：`timm/mobilenetv3_small_100.lamb_in1k`（PyTorch / `torch_musa` 单卡拉起）
+# 参考样例 示例交付报告：`timm/mobilenetv3_small_100.lamb_in1k`（PyTorch / `torch_musa` 单卡拉起）
 
-- **模型 ID / 卡片**：`timm/mobilenetv3_small_100.lamb_in1k`（图像分类 / `timm`）
+- **模型 ID / 任务规范**：`timm/mobilenetv3_small_100.lamb_in1k`（图像分类 / `timm`）
 - **执行引擎与设备**：`torch_musa` | `musa:0`（MTT S5000 单卡）
 - **来源与镜像路径**：本地缓存探测 / `hf-mirror`（`HF_ENDPOINT=https://hf-mirror.com`）与 ModelScope 镜像兜底（`missing=0, unexpected=0`）
 - **防假绿与精度校验结论**：
@@ -16,7 +16,7 @@
 
 ---
 
-## 自有 S5000 三段式复现指南
+## 可选复现参考（自有 S5000）
 
 ### 第 1 段 · 环境检查与隔离依赖准备
 
@@ -33,7 +33,7 @@ for pkg in ("torch", "torch_musa", "timm", "numpy"):
 PY
 ```
 
-若本机未预装 `timm` 或版本不匹配，采用隔离目录安装（严禁升级基础 `torch` / `torch_musa` / `numpy`）：
+若本机未预装 `timm` 或版本不匹配，采用隔离目录安装（保留基础 `torch` / `torch_musa` / `numpy` 原样）：
 
 ```bash
 mkdir -p /tmp/mc_t1_deps
@@ -58,7 +58,7 @@ curl -fsSL --retry 3 \
 ### 第 3 段 · 单命令拉起、防假绿校验与清理
 
 ```bash
-python3 demos/torch/timm_classify.py \
+python3 musa-pytorch-bringup`（`demo/timm_classify.py`） \
   --model timm/mobilenetv3_small_100.lamb_in1k \
   --image /tmp/mc_demo_cache/cats.png \
   --device auto

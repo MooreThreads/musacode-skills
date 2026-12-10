@@ -13,8 +13,15 @@ metadata:
 
 # ONNX 优化与拷贝审计
 
-1. 冻结已有 ONNX 原图、opset、外部权重、输入文件、目标 MUSA EP wheel 和库。对照同精度的 ORT CPU 独立 session，再对比两臂 MUSA 输出；使用静态图或允许的业务尺寸覆盖。记录最终 EP 列表和真实节点分派，尽可能以 `session.disable_cpu_ep_fallback=1` 验证。
-2. 在同一引擎与 provider 上一次只改 `graph_optimization_level` 或一个受支持的融合配置，分臂导出优化图。比对 domain/op_type、Transpose 布局走廊、分区及命中数。检查并列的内建与自定义融合模式是否匹配实际输入，核 EP 注册、dtype/layout、动态形状和多消费者边界。只有实际执行次数和干净整图变化吻合，才归因给该融合。图另存重载时先核发射与墙钟同构。
-3. 有拷贝先区分整图跨 EP 边界、图输入/输出拷贝与 op 内 small H2D。用全局 provider-aware 节点记录和 GPU 时间线交叉定位方向、次数、字节与空闲区间。优先排查重复 layout 转换、多余 Host 往返与常量形状链。动态控制输入必须保留语义。
-4. 测 IOBinding 时输入和输出都绑定到已验证设备；分列 Host-Feed（每次都入拷、回读）与真实设备驻留（上下游同在设备）。两个口径分别做 pair。测 Graph 保持 IOBinding 全部不变、仅切 graph 配置；确认 wheel 支持固定地址 device OrtValue、实际全图分派与 capture/replay。先跑 A→B→A 输入刷新检查，回读同一批输出用于比对。
-5. 以非 profile 会话测前后耗时和边界。诊断使用独立进程，按 [ORT 判据](references/ort-runtime-evidence.md)。保留未融合、未启用、精度变化或布局抵消的对照。若应用侧无法满足 capture 条件，保留 eager；图安全限制保留原值。
+## 版本与实际分派
+
+若使用 `onnx 1.23+` 的 `helper.make_model(...)` 构造测试图，须显式传 `ir_version=10`（或沿用样例的 `ir_version=8`，ORT-MUSA `1.23` 最高支持 `ir_version=11`，而 `onnx 1.23` 默认生成 `14`）；PyTorch `2.9` 导出 ONNX 须传 `dynamo=False`。
+
+`session.disable_cpu_ep_fallback=1` 可用于检查是否存在 CPU 落点。ONNX 融合调优关注两臂实际设备分派，见 [ORT 判据](references/ort-runtime-evidence.md)。独立 CPU session 可提供同精度数值参考。
+
+| 对照项 | 判断依据 |
+|---|---|
+| `graph_optimization_level` 或融合开关 | 融合对照时对比同源 Conv 图关闭与全开两臂的 Conv+Relu 融合、分派、输出精度和延迟。模式匹配受 EP 注册、dtype/layout、动态 shape 和多消费者边界影响。诊断时可查优化图的 domain/op_type、命中数和 Transpose，或用实际执行和未插桩耗时核实归因 |
+| Memcpy | provider-aware 节点记录与 GPU 时间线可区分跨 EP、图输入输出与 op 内 small H2D，并定位方向、次数、字节和空闲区间。重复 layout 转换、Host 往返、常量形状链是候选，动态控制输入保留其语义 |
+| IOBinding | Host-Feed 包含每次入拷/回读，设备驻留路径的输入和输出均绑定到对应设备。用户要求拆解拷贝成本时可比较两种口径 |
+| Graph | 依赖 wheel 支持、固定地址的 device OrtValue、实际图分派和 capture/replay。可用相同 IOBinding 的 eager 路径比延迟，用不同输入 A→B→A 排查陈旧输出。capture 条件不成立时可沿用 eager |

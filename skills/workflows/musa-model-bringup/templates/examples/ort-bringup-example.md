@@ -1,13 +1,15 @@
-# T7 示例交付报告：`Xenova/resnet-50`（ONNX Runtime MUSA 单卡推理与双例对照）
+# 参考样例 示例交付报告：`Xenova/resnet-50`（ONNX Runtime MUSA 单卡推理与 CPU 对照）
 
-- **模型 ID / 卡片**：`Xenova/resnet-50`（自带 `onnx/model.onnx`，CV 图像分类）
+> 历史示例使用了严格模式。是否禁用 CPU 回退、是否补原 PyTorch 对照，按用户任务选择。
+
+- **模型 ID / 任务规范**：`Xenova/resnet-50`（自带 `onnx/model.onnx`，CV 图像分类）
 - **执行引擎与设备**：ONNX Runtime MUSA `1.23.0+musa.26d77422`（公网 `OrtMusaV0.27.7` S5000 wheel 隔离安装） | `MUSAExecutionProvider` (`device_id=0`)
 - **来源与镜像路径**：
   - `onnxruntime-musa`：公网公开 S5000 wheel + `SHA256SUMS` 校验，经 `pip install --no-deps --target` + 清华 PyPI 补齐轻量纯 Python 依赖（随后删除 `<target>/numpy*` 保护基础 `numpy 1.26.1`）。
   - 模型权重与样例图：`HF_ENDPOINT=https://hf-mirror.com` + `HF_HUB_DISABLE_XET=1` + HTTPS `curl`。
 - **两级四重防 CPU 静默回退与数值精度结论**：
   1. **隔离安装来源核验**：`onnxruntime.__version__ == "1.23.0+musa.26d77422"`，路径位于独立 `--target` 目录，基础 `torch` / `torch_musa` / `numpy` 零改动。
-  2. **Provider 首位核验**：`sess.get_providers()[0] == "MUSAExecutionProvider"`。
+  2. **Provider 首位核验**：`sess.get_providers[0] == "MUSAExecutionProvider"`。
   3. **禁用静默回退核验**：`so.add_session_config_entry("session.disable_cpu_ep_fallback", "1")` 直接建会话成功（零 CPU 回退节点），Profiling 记录到真实 `MUSAExecutionProvider` Conv/MaxPool/Add/Relu Kernel 事件。
   4. **真实显存与输出有效性**：存活期 `mthreads-gmi` 实测占显存 `1356 MiB`，退出后归 `0 MiB`；与 ORT-CPU 同 `.npy` 输入对照 `cosine = 0.9999930`，`max_abs_diff = 0.13813`，`0` 个 `NaN/Inf`。Top-5 命中猫类：`tabby, tabby cat` (`0.68938`)、`Egyptian cat` (`0.14077`)、`tiger cat` (`0.04137`)。
 - **耗时统计**：Warmup `12.85s` | Steady-State `p50 = 7.494ms`、`p95 = 13.196ms`。
@@ -23,7 +25,7 @@
 
 ---
 
-## 自有 S5000 三段式复现指南
+## 可选复现参考（自有 S5000）
 
 ### 第 1 段 · 环境检查与隔离安装 ORT-MUSA（`OrtMusaV0.27.7`）
 
@@ -50,7 +52,7 @@ export HF_HUB_ENABLE_HF_TRANSFER=0
 ### 第 3 段 · 单命令拉起、防静默回退校验与双对照
 
 ```bash
-python3 demos/ort-musa/ort_image_classify.py --model Xenova/resnet-50
+python3 musa-ort-bringup`（`demo/ort_image_classify.py`） --model Xenova/resnet-50
 rm -rf /tmp/mc_ort_wheel /tmp/mc_ort_target
 mthreads-gmi | head -20
 ```

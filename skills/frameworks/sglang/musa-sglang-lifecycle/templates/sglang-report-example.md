@@ -1,6 +1,6 @@
-# T4 示例交付报告：`Qwen/Qwen3-Embedding-0.6B`（SGLang MUSA 向量推理服务）
+# 参考样例 示例交付报告：`Qwen/Qwen3-Embedding-0.6B`（SGLang MUSA 向量推理服务）
 
-- **模型 ID / 卡片**：`Qwen/Qwen3-Embedding-0.6B`（OpenAI 兼容 `/v1/embeddings`）
+- **模型 ID / 任务规范**：`Qwen/Qwen3-Embedding-0.6B`（OpenAI 兼容 `/v1/embeddings`）
 - **执行引擎与设备**：SGLang (`sglang.launch_server`, `--is-embedding`) | `musa:0`（MTT S5000 单卡）
 - **来源与镜像路径**：优先检查本地缓存；无缓存时优先经 ModelScope / `hf-mirror`（`HF_ENDPOINT=https://hf-mirror.com`, `HF_HUB_DISABLE_XET=1`）下载
 - **防假绿与精度校验结论**：
@@ -14,7 +14,7 @@
 
 ---
 
-## 自有 S5000 三段式复现指南
+## 可选复现参考（自有 S5000）
 
 ### 第 1 段 · 环境检查与依赖确认
 
@@ -40,7 +40,7 @@ export HF_HUB_ENABLE_HF_TRANSFER=0
 ### 第 3 段 · 单命令拉起、API 实测与按 PID 停服归零
 
 ```bash
-python3 demos/sglang/serve_and_verify.py \
+python3 scripts/serve_and_verify.py \
   --model Qwen/Qwen3-Embedding-0.6B \
   --mode embedding
 mthreads-gmi | head -20
