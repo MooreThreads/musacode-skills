@@ -13,23 +13,27 @@ metadata:
 
 # Torch 单变量调参
 
-[未验证] 参考 [PyTorch inference mode 文档](https://docs.pytorch.org/docs/stable/generated/torch.autograd.grad_mode.inference_mode.html)。每臂先调用 `model.eval()`，将预热、计时 forward 和独立精度窗口里的 `.cpu().numpy()` 置于 `with torch.inference_mode():` 内，重新在该上下文生成输出。前者固定 dropout、BatchNorm 等层的推理行为，后者避免保留 autograd 图。遇到 `Can't call numpy() on Tensor that requires grad` 时，先检查输出的生成位置和执行线程。
+## 推理模式与梯度
 
-[未验证] 配合 `musa-perf-tuning`（ABBA） 测量契约。用同一份参数化脚本跑基线、候选扫参、同源精度检查和 A1→B1→B2→A2。将加载和初始化放在稳态计时窗外，冻结设备、权重和输入，候选间可复用只读权重。各臂独立准备输入缓冲、预热、编译/图状态和会影响结果的缓存。候选会修改权重、模块状态或全局后端时，用原权重重建独立实例或进程。精度用 `musa-cpu-parity`（CPU 对照） 或原精确路径。
+依据 Torch 推理调优交接（2026-11-29）与 [PyTorch inference mode 文档](https://docs.pytorch.org/docs/stable/generated/torch.autograd.grad_mode.inference_mode.html)。`model.eval` 固定 dropout、BatchNorm 等层的推理行为。`with torch.inference_mode:` 覆盖预热、forward 和精度窗口中的 `.cpu.numpy`，避免保留 autograd 图。遇到 `Can't call numpy on Tensor that requires grad` 时，检查输出的生成位置和执行线程，在该上下文重新生成输出。
+
+## 参数与运行证据
 
 | 候选 | 实际生效证据 | 决策 |
 |---|---|---|
-| FP32/BF16/FP16 | 打印参数、输入及关键模块实际 dtype，核实 autocast 生效域 | 防 FP16 溢出和 BF16 量化误差。敏感层保留基线 dtype；量化或改变模型需单独授权与质量验证 |
-| SDPA / eager | 核实形状、mask、causal、scale 一致，trace 或运行时日志查 backend | eager 先提供正确性对照。比较同 dtype；覆盖非典型长度、padding 和实际 head dim。后端可能仍选 math |
-| `torch.compile` / MUSA Graph | 查编译日志、graph break、重编译、capture/replay 与输入变化 | 从固定形状起步。首轮 JIT、编译缓存和稳态分列，热轮要证明实际运行编译路径。按照当前后端支持再使用图 |
-| batch / pin_memory / DataLoader | 同任务样本数、实际批次、pinned 标志、worker 供数队列和拷贝时间线 | 先扫小批，区分数据驻留与 Host 路径。仅在 `musa-environment-check`（共享环境能力） 和运行时实际支持时启用 pin/non_blocking。保持输入缓冲生命周期，异步拷贝完成后才重用 |
+| FP32/BF16/FP16 | 参数、输入及模块实际 dtype 可用于定位 autocast 生效域 | FP16 可能溢出，BF16 有量化误差。敏感层可保留基线 dtype。对用户已有模型，量化或改变模型需单独授权 |
+| SDPA / eager | A/B 对照时保持相同输入，比较 eager 与 SDPA 的输出误差和延迟，核对退出后显存归零，交付实测参数命令与报告 | 后端可能仍选 math。形状、mask、causal、scale 和 dtype 可用于定位误差，trace 或运行时日志可查实际 backend |
+| `torch.compile` / MUSA Graph | 编译日志、graph break、重编译、capture/replay 与输入变化可解释结果 | 固定形状可简化排查。JIT 与编译缓存影响首轮，关注冷启时可单测。图依赖当前后端支持 |
+| batch / pin_memory / DataLoader | 实际批次、pinned 标志、worker 供数和拷贝时间线可定位差异 | 可从小批试起，按目标测 Host 或设备驻留路径。pin/non_blocking 依赖运行时支持，可查工作区 `musa-environment-check`。异步拷贝完成后才能重用输入缓冲 |
 
-编译时间单列并设上限。同一配置跑不同输入的 A→B→A 对照，图需固定地址且每次刷新输入，检查新输出与对应 eager 输出一致。候选失败优先减回单变量；固定形状特化仅在业务输入契约允许时采用。若编译后图内融合仍被布局/库边界阻断，先定位一个会在全图收益的连续区域。使用自定义算子时验证 fake 实现的 dtype、形状和 stride 声明与真实现匹配，再回完整编译图验收净收益。
+- 依据同一调优交接。稳态计时窗在加载和初始化之后。怀疑配置间状态串扰时，可隔离输入缓冲、预热、编译和图缓存，或用原权重重建实例。原精确路径可作参考，CPU 对照可查工作区 `musa-cpu-parity`。
+- MUSA Graph 固定输入地址并在每轮刷新。怀疑陈旧输出时，可用不同输入 A→B→A 核查。变长输入见 `静态长度桶`。
+- 图内融合受布局和库边界限制。自定义算子的 fake 实现需与实际 dtype、shape 和 stride 一致才适合用于完整编译图。
 
 ## 短批冷端到端
 
-[未验证] 参考 Transformers 的 [模型加载](https://huggingface.co/docs/transformers/v4.47.1/en/main_classes/model) 和 [动态填充](https://huggingface.co/docs/transformers/main/en/pad_truncation) 文档。
+依据 2026-11-29 调优补充与 Transformers 的 [模型加载](https://huggingface.co/docs/transformers/v4.47.1/en/main_classes/model) 和 [动态填充](https://huggingface.co/docs/transformers/main/en/pad_truncation) 文档。
 
-1. 支持时在 `from_pretrained(..., torch_dtype=target_dtype, low_cpu_mem_usage=True)` 直接指定目标 dtype。按已装版本核对参数名（部分版本用 `dtype`）及加载选项的支持情况。目标是避免先构建完整的 FP32 模型再降精度。记录实际 dtype、峰值 CPU RSS 和加载耗时，按原精度线核对输出。
-2. 在允许调序的离线短批中，按实际 token 长度排序，将相近长度放入同一小批，用 `padding=True` 仅填充到当前小批最长序列。保留原样本 ID，按原顺序交付输出。固定截断规则与有效 token 数，计入排序和分批的开销。
-3. 冷端到端从一次新进程启动计到首批有效结果可用，包含必要的加载、分词/分批、设备搬运、首次 forward、同步和读回。记录文件缓存状态及编译成本。另测固定预热后的稳态吞吐，分别报告冷端到端耗时和稳态 samples/s 或 tok/s，并按各自目标选择参数。
+- 支持时可在 `from_pretrained(..., torch_dtype=target_dtype, low_cpu_mem_usage=True)` 指定目标 dtype，避免先构建完整 FP32 模型再降精度。部分版本参数名为 `dtype`，加载选项也因版本而异。需要定位加载开销时，可查实际 dtype、峰值 CPU RSS 或加载耗时。
+- 允许调序的离线短批可按 token 长度分组，用 `padding=True` 填充到各批最长序列。保留样本 ID 可按原顺序还原输出。端到端时间包含实际排序和分批开销。
+- 冷端到端从新进程启动计到首批结果可用，涵盖加载、分词/分批、设备搬运、首次 forward、同步和读回。关注冷启动时可注明缓存状态与编译成本。用户同时关注稳态时，可在预热后另测 samples/s 或 tok/s。

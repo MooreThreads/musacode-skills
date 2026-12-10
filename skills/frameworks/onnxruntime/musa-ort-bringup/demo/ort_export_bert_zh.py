@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generic T7 PyTorch->ONNX export + 3-way dual-compare verification script on MUSA."""
+"""Generic ORT-MUSA PyTorch->ONNX export + 3-way dual-compare verification script on MUSA."""
 from __future__ import annotations
 
 import argparse

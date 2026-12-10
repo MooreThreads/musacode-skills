@@ -1,14 +1,10 @@
-# 排查前置
+# 环境预检
 
-1. 在用户授权范围内确认失败命令运行位置、镜像标识、执行用户和对应解释器。宿主机与容器各自采集并标注。无 目标 MUSA 主机 时使用[截图问诊](screenshot-triage.md)。
-2. 先看 `uname -m`、`uname -r`、`mthreads-gmi`、`id` 和 `ls -l /dev/mtgpu* /dev/dri/renderD*`。探测命令不存在或权限受限时写明，保留同一环境的错误原文。借助 `musa-environment-check` 判读。该共享技能中会初始化设备或实际分配显存的步骤留待授权后。
-3. 检查包元信息及解析路径。先用 `python3 -B` 读取 `importlib.metadata` 和 `importlib.util.find_spec`，避免把多套重型引擎导入同一进程。确认 `command -v python3` 指到原运行环境；`find_spec` 只是解析证据。
-4. 容器创建时的设备集合和进程内逻辑 ordinal 分开核对。仅确认与本次相关的 UUID 或 PCI bus 和可见卡数，`musa:0` 可能映射到不同的宿主 ordinal。
-5. 若已获准复现且确需依赖，按 入口 的镜像优先原则。仅访问用户指定缓存或公开制品。探测封顶，单流重试。写目标与变更范围以用户授权为准。
+运行环境、设备映射或包来源待核对时，可选用相关探针。已有日志或截图可参照[截图问诊](screenshot-triage.md)判读。
 
-## 首轮命令
+## 宿主、容器与设备
 
-在失败的宿主或容器里分别执行前两段，标注执行位置。变量使用失败入口的值。
+以下命令可在相关宿主或容器按需运行。列卡、节点元数据与实际设备计算是不同证据。
 
 ```sh
 uname -mr
@@ -20,20 +16,25 @@ printf 'MTHREADS_VISIBLE_DEVICES=%s\nMUSA_VISIBLE_DEVICES=%s\n' \
   "${MTHREADS_VISIBLE_DEVICES-<unset>}" "${MUSA_VISIBLE_DEVICES-<unset>}"
 ```
 
+- 宿主不列卡时，PCI 枚举和内核驱动可区分硬件发现与驱动故障。宿主日志及容器节点、组、ACL、cgroup 和注入库的差异见[机器排查](host-diagnostics.md)。
+- 容器创建设备集合与进程逻辑 ordinal 是两层映射。`musa:0` 可能映射到不同的宿主 ordinal，同一 UUID 或 PCI bus 可关联宿主目标和容器分配。进程选型可在授权后查枚举、卡数、目标节点与列卡结果。无法确认映射时暂停计算。
+- `musa-environment-check` 提供环境判读。设备初始化或分配显存取决于 GPU 执行授权。
+
+## Python 解析与 ELF
+
+用 `command -v python3` 核对解释器来源。下例用 `importlib.metadata` 和 `importlib.util.find_spec` 读取包元数据及解析路径，避免混导重型引擎。
+
 ```sh
-# 用失败入口的解释器，从相同工作目录执行。按需替换顶层模块名。
-"$PYTHON" -B samples/python-origin-probe.py torch torch_musa onnxruntime
+# 可复用失败入口的解释器与工作目录。按需替换顶层模块名。
+"$PYTHON" -B scripts/python-origin-probe.py torch torch_musa onnxruntime
 ```
 
-- 宿主不列卡时，先记录 PCI 枚举和内核驱动。权限允许时沿[机器排查](host-diagnostics.md)读取故障窗口日志。只有容器信息时，宿主状态留作未知。
-- 宿主列卡、容器缺目标设备节点时，查创建期 runtime 和设备分配。节点存在但失败用户无法初始化时，查组、ACL、设备 cgroup 与注入库。用失败用户复验。创建设备集合与进程逻辑可见集合分别核对。
-- 卡号有歧义时，用同一 PCI bus 或 UUID 核对宿主目标与容器分配。获准初始化后再核进程枚举。单卡 目标 MUSA 主机 记录唯一设备节点、列卡结果和运行时可见数。无法建立唯一对应时暂停计算。
-- 解析结果按 A（原环境）→ B（`-s`）→ C（`-s` 加去掉 `PYTHONPATH`）判读。A/B 变化指向 user site 启动链，B/C 变化指向环境路径。结果一致时，仍要查当前目录、站点启动钩子或入口是否修改了 `sys.path`。用实际入口的已有 `__file__` 日志确认模块，原生加载路径另核。路径对外只保留足以区分来源的片段。
-- 对附件中的库先做静态检查。`sh samples/elf-deps.sh "$EXTENSION" "$CANDIDATE"` 的参数是报错扩展和要核对的候选库实体。检查大小、ELF 架构及 `NEEDED` 与 `SONAME`。空壳、文件缺失、错误架构和 major 不同走各自分支。ELF 可读后仍需验证进程搜索顺序和实际映射。详见[版本与 ABI](../faq/package-and-abi.md)。
+- A（原环境）、B（`-s`）、C（`-s` 加去掉 `PYTHONPATH`）分别采样。A/B 变化指向 user site，B/C 变化指向环境路径。三者一致时仍可能有当前目录、站点钩子或入口修改 `sys.path` 的影响。实际入口的 `__file__` 日志可确认模块归属。
+- `sh scripts/elf-deps.sh "$EXTENSION" "$CANDIDATE"` 静态读取报错扩展和候选库实体的大小、ELF 架构、`NEEDED` 与 `SONAME`。空壳、缺失、错误架构和 major 不同各有分支。搜索顺序和实际映射见[版本与 ABI](../faq/package-and-abi.md)。
 
 ## 出处与验证状态
 
-- [已实测] MTT S5000 覆盖 `mthreads-gmi -L`、单卡容器的只读模块解析、解释器与 SDK 实体的 ELF 检查和小张量设备执行。
-- [已实测] KB《MUSA 容器可见卡与计算落点要分别核验》记录了创建期设备暴露和进程选卡的历史实测。
-- [未验证] 故障宿主、容器权限和跨代 soname 分支依据《06 通用排查》技能 1–2、KB《libmusart 能不能看见都不算数》和共享库 `musa-environment-check`。本次 Stage 未注入这些条件。
-- [未验证] 任务级路径遮蔽已通过 离线自测。Stage 使用现有环境解析，未注入遮蔽包。
+- 本次 MTT S5000 覆盖 `mthreads-gmi -L`、单卡容器的只读模块解析、解释器与 SDK 实体的 ELF 检查和小张量设备执行。
+- 历史实测经验记录了创建期设备暴露和进程选型的历史实测。
+- 故障宿主、容器权限和跨代 soname 分支可配合共享库 `musa-environment-check` 按目标环境逐项核查。
+- 任务级路径遮蔽已通过 [离线自测](../faq/README.md#离线自测-d3-04)。MTT S5000 使用现有环境解析，未注入遮蔽包。

@@ -13,7 +13,7 @@ metadata:
 
 # MUSA 模型拉起端到端工作流
 
-在 MUSA GPU 上完成开源模型拉起、模型卡复现、推理服务启动或 ONNX Runtime MUSA 验证，默认单机单卡，遵循 **Probe-First（先探测）**、**Mirror-First（镜像优先）** 与 **Anti-Fake-Green（真实输出验真）** 原则。
+在 MUSA GPU 上完成开源模型拉起、参考配置复现、推理服务启动或 ONNX Runtime MUSA 验证，默认单机单卡，遵循 **Probe-First（先探测）**、**Mirror-First（镜像优先）** 与 **Anti-Fake-Green（真实输出验真）** 原则。
 
 ## 一、底座探测与权重核验
 
@@ -28,9 +28,9 @@ metadata:
 | 场景 | 执行路径 | 验收判据 |
 |---|---|---|
 | PyTorch / HF 单卡离线推理 | [预检](references/workflows/preflight-probe.md) → [身份核验](references/workflows/identity-verify.md) → `musa-pytorch-bringup` → [防假绿门](references/workflows/anti-fake-green.md) | `musa:0` 真实输出 + 权重加载报告无核心层缺失 |
-| 已知模型卡复现 | [预检](references/workflows/preflight-probe.md) → [身份核验](references/workflows/identity-verify.md) → [模型卡复现](references/workflows/card-reproduce.md) → [防假绿门](references/workflows/anti-fake-green.md) | 当前环境复现通过，满足模型卡输出判据（参考 [参考模型卡清单](references/reference-cards.md)） |
+| 已知参考配置复现 | [预检](references/workflows/preflight-probe.md) → [身份核验](references/workflows/identity-verify.md) → [参考配置复现](references/workflows/card-reproduce.md) → [防假绿门](references/workflows/anti-fake-green.md) | 当前环境复现通过，满足模型卡输出判据（参考 [参考模型清单](references/reference-cards.md)） |
 | SGLang 推理服务拉起与样例验证 | [预检](references/workflows/preflight-probe.md) → [身份核验](references/workflows/identity-verify.md) → `musa-sglang-lifecycle` → [防假绿门](references/workflows/anti-fake-green.md) | `/health` 200 + 真实 API 响应 + 停服显存归零 |
-| ONNX Runtime MUSA 推理 | [预检](references/workflows/preflight-probe.md) → `musa-ort-bringup` → [防假绿门](references/workflows/anti-fake-green.md) | MUSA EP 实际执行 + 关闭 CPU 回退 + 同源双对照 |
+| ONNX Runtime MUSA 推理 | [预检](references/workflows/preflight-probe.md) → `musa-ort-bringup` → [防假绿门](references/workflows/anti-fake-green.md) | 主要计算节点落 MUSA EP + 必要时做同源精度对照（严格无回退仅在用户明确要求时开启） |
 | 单机多卡大模型拉起 | [预检](references/workflows/preflight-probe.md) → `musa-sglang-multicard` | 多卡显存均衡、MCCL 正常与全卡清场 |
 | 拉起报错分诊 | [报错根因分诊](references/workflows/triage-escalation.md) | 对照 [常见故障清单](references/knowledge/pitfalls.md) 定位首个硬阻塞，深入排查转 `musa-troubleshoot` |
 

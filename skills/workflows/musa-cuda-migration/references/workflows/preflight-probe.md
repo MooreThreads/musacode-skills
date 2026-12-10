@@ -1,16 +1,32 @@
 # 迁移前预检
 
-1. 在目标入口实际使用的容器中按共享 `musa-gpu-inspect` 记录架构、驱动和可见卡，结合卡标识与框架逻辑序号核实目标。PyTorch 路径按 `musa-environment-check` 检查解释器和扩展，再经授权按 `musa-first-tensor` 做小张量计算。纯 ONNX 路径按 `musa-onnx-migration`（ONNX 迁移） 检查 provider 并跑最小 session。
-2. 记录解释器路径、Python ABI、框架版本及实际导入位置。需要 native 构建时量测 `mcc --version`、主机编译器、构建器和 SDK 头文件/库的实际来源。仅在错误指向库加载时检查目标文件与软链、ELF 架构和依赖解析，区分容器设备注入、用户态 ABI 与源代码错误。
-3. 在用户批准的工作目录登记上游提交或脚本哈希、依赖清单、入口、固定输入、权重和参考产物。明确路径归属是调用方本地还是会话目标 MUSA 主机。用户给出绝对源码或扩展路径时，先在**目标 MUSA 主机**按原字面执行 `test -e "$abs_path"`，必要时再查 `test -d` 或 `test -r`。绝对路径禁止拼接 `$HOME`。本地沙箱的检查结果只适用于本地。
+设备、源码路径、依赖或结果存疑时，可按问题选用探针。
 
-   ```bash
-   case "$abs_path" in /*) ;; *) exit 2 ;; esac
-   quoted_path=$(python3 -c 'import shlex, sys; print(shlex.quote(sys.argv[1]))' "$abs_path")
-   bash run "$runner" --timeout 15 -- "test -e $quoted_path"
-   ```
+## 目标 MUSA 主机与绝对路径
 
-   同时核对命令退出码与 Relay 错误。远端命令返回 1 时，记录原路径和目标 MUSA 主机，核对父目录是否可达，再确认挂载或传输位置。完成这一步之前禁止按缺件从零重写已有扩展；证实缺件后按入口的镜像顺序补齐经授权的资产。
-4. 环境缺件时优先复用配套安装，或使用任务级 venv、已批准的配套镜像及独立编译缓存。安装前后核对依赖和实际 import，避免隔离环境意外遮蔽基础框架。目标卡不可执行或依赖缺少合法来源时保留首个错误和所需补给。
+Relay 的远程命令使用会话分配或用户指定的目标 MUSA 主机。三条命令可按需独立使用。
 
-[已实测] 绝对路径探针出处为 2026-11-29 MTT S5000 的 `verify-on-card.log`。在远端对含空格的绝对源码路径及缺件对照分别执行 `test -e`，得到预期退出状态。
+```bash
+mc""-exec ls
+mc""-exec run "$runner" --timeout 20 -- mthreads-gmi
+mc""-exec run "$runner" --cwd "$task_dir" --timeout 120 -- python3 verify.py
+```
+
+要核对用户给的绝对路径，可以在目标 MUSA 主机上原样探测。本地检查只反映本地环境。下面的写法保留空格等字面字符。
+
+```bash
+case "$abs_path" in /*) ;; *) exit 2 ;; esac
+quoted_path=$(python3 -c 'import shlex, sys; print(shlex.quote(sys.argv[1]))' "$abs_path")
+mc""-exec run "$runner" --timeout 15 -- "test -e $quoted_path"
+```
+
+可用 `test -d` 或 `test -r` 分辨类型与可读性。区分远端退出码和 Relay 错误。`test -e` 返回 1 时，父目录、挂载或传输位置也可能是原因。
+
+绝对路径探针出处为 2026-11-29 MTT S5000 的 `verify-on-card.log`。在远端对含空格的绝对源码路径及缺件对照分别执行 `test -e`，得到预期退出状态。
+
+## 设备、ABI 与依赖
+
+- 列卡与框架执行各有独立证据，以目标进程所在容器为准。平台共享库 `musa-gpu-inspect` 和 `musa-environment-check` 有物理卡、逻辑序号及运行栈探针，`musa-first-tensor` 有小张量计算。纯 ONNX 可查 `musa-onnx-migration`。
+- 扩展构建关注解释器与 Python ABI、框架实际导入位置、`mcc --version`、主机编译器、SDK 头文件和库的来源。导入异常见 [ELF 和 ABI 分诊](../knowledge/runtime-boundaries.md)。
+- 可复用已有的源码、权重、依赖和缓存。缺件时，同一公开版本可从官方源、ModelScope 或 HF 镜像获取。下载不稳定或文件有疑问时，可按文件单流下载、设超时或校验哈希。纯 Python 包可用受信的清华 PyPI 镜像或用户批准的镜像。
+- 底层 wheel 按 Python ABI、驱动、SDK 与架构选发行方配套版本。任务级 venv、获批的配套镜像和独立编译缓存可隔离新增依赖。怀疑基础 `torch`、`torch_musa` 或 NumPy 被遮蔽时，可查看实际 import 路径。

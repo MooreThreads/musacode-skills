@@ -1,7 +1,6 @@
 [
   {
-    "case_id": "T1-01",
-    "template": "T1",
+    "case_id": "timm-mobilenetv3-small-100-lamb-in1k",
     "model_id": "timm/mobilenetv3_small_100.lamb_in1k",
     "task": "图像分类（timm）",
     "engine": "torch_musa",
@@ -18,11 +17,11 @@
       "steady_mean_ms": 5.074,
       "vram_zero_after": true
     },
-    "notes": "标准 Probe-First 加载无缺失权重，logits 有限，退出显存归零。"
+    "notes": "标准 Probe-First 加载无缺失权重，logits 有限，退出显存归零。",
+    "category": "pytorch-vision"
   },
   {
-    "case_id": "T2-01",
-    "template": "T2",
+    "case_id": "timm-efficientvim-m1-e300-in1k",
     "card_slug": "timm-efficientvim-m1-e300-in1k",
     "model_id": "timm/efficientvim_m1.e300_in1k",
     "task": "图像分类",
@@ -41,11 +40,11 @@
       "steady_mean_ms": 9.994,
       "vram_zero_after": true
     },
-    "notes": "基础镜像 timm 较旧需隔离 --target 安装 timm>=1.0.31 并清除目标目录 numpy*，不动基础环境。"
+    "notes": "基础镜像 timm 较旧需隔离 --target 安装 timm>=1.0.31 并清除目标目录 numpy*，不动基础环境。",
+    "category": "pytorch-multimodal"
   },
   {
-    "case_id": "T1-04",
-    "template": "T1",
+    "case_id": "huggingfacetb-smolvlm-500m-instruct",
     "model_id": "HuggingFaceTB/SmolVLM-500M-Instruct",
     "task": "图文理解（VLM）",
     "engine": "torch_musa",
@@ -59,14 +58,17 @@
       "peak_torch_musa_mb": 1337.73,
       "gmi_live_mb": 2733,
       "load_s": 2.82,
-      "cat_times_s": [16.702, 3.458],
+      "cat_times_s": [
+        16.702,
+        3.458
+      ],
       "vram_zero_after": true
     },
-    "notes": "使用 AutoModelForImageTextToText 与进程内 torch.bucketize bf16→fp32 垫片，双样例对照与两次 greedy 一致。"
+    "notes": "使用 AutoModelForImageTextToText 与进程内 torch.bucketize bf16→fp32 垫片，双样例对照与两次 greedy 一致。",
+    "category": "pytorch-vision"
   },
   {
-    "case_id": "T7-01",
-    "template": "T7",
+    "case_id": "xenova-resnet-50",
     "model_id": "Xenova/resnet-50",
     "task": "CV 图像分类（ONNX Runtime MUSA）",
     "engine": "ort-musa",
@@ -87,11 +89,11 @@
       "p95_ms": 13.196,
       "vram_zero_after": true
     },
-    "notes": "公网 OrtMusaV0.27.7 S5000 wheel 隔离安装，删目标目录 numpy*，四重防 CPU 回退全部直通。"
+    "notes": "公网 OrtMusaV0.27.7 S5000 wheel 隔离安装，删目标目录 numpy*，四重防 CPU 回退全部直通。",
+    "category": "ort-musa"
   },
   {
-    "case_id": "T7-03",
-    "template": "T7",
+    "case_id": "google-bert-bert-base-chinese",
     "model_id": "google-bert/bert-base-chinese",
     "task": "NLP 中文编码与句向量（PyTorch 导出 ONNX）",
     "engine": "ort-musa",
@@ -102,7 +104,10 @@
       "ort_version": "1.23.0+musa.26d77422",
       "export_opset": 17,
       "dynamo": false,
-      "dynamic_axes": ["batch", "seq"],
+      "dynamic_axes": [
+        "batch",
+        "seq"
+      ],
       "strict_no_cpu_fallback": false,
       "musa_node_count": 3608,
       "cpu_aux_node_count": 1089,
@@ -117,11 +122,11 @@
       "steady_p50_ms": 20.341,
       "vram_zero_after": true
     },
-    "notes": "设 attn_implementation=eager 并 opset=17 导出；动态轴辅助形状算子触发严格模式拒收，经两级 Profiling 审计确认 99.61% 耗时与全部 MatMul 在 MUSA 执行。"
+    "notes": "设 attn_implementation=eager 并 opset=17 导出；动态轴辅助形状算子触发严格模式拒收，经两级 Profiling 审计确认 99.61% 耗时与全部 MatMul 在 MUSA 执行。",
+    "category": "ort-musa"
   },
   {
-    "case_id": "T4-04",
-    "template": "T4",
+    "case_id": "qwen-qwen3-embedding-0-6b",
     "model_id": "Qwen/Qwen3-Embedding-0.6B",
     "task": "向量服务 /v1/embeddings",
     "engine": "sglang",
@@ -140,11 +145,11 @@
       "stop_wait_s": 6.07,
       "vram_zero_after": true
     },
-    "notes": "启用 --is-embedding 与 --disable-piecewise-cuda-graph，按 PID 停服显存归零。"
+    "notes": "启用 --is-embedding 与 --disable-piecewise-cuda-graph，按 PID 停服显存归零。",
+    "category": "sglang-serving"
   },
   {
-    "case_id": "T5-02",
-    "template": "T5",
+    "case_id": "qwen-qwen2-5-vl-3b-instruct",
     "model_id": "Qwen/Qwen2.5-VL-3B-Instruct",
     "task": "多模态看图结构化问答服务",
     "engine": "sglang",
@@ -162,11 +167,11 @@
       "stop_wait_s": 6.07,
       "vram_zero_after": true
     },
-    "notes": "单流断点镜像下载后设 --cuda-graph-max-bs 16 快速就绪，实测猫图 vs 空白图对照结果明显差异。"
+    "notes": "单流断点镜像下载后设 --cuda-graph-max-bs 16 快速就绪，实测猫图 vs 空白图对照结果明显差异。",
+    "category": "sglang-api"
   },
   {
-    "case_id": "T4-01",
-    "template": "T4",
+    "case_id": "qwen-qwen3-8b",
     "model_id": "Qwen/Qwen3-8B",
     "task": "OpenAI 兼容对话 /v1/chat/completions",
     "engine": "sglang",
@@ -177,13 +182,20 @@
       "health_200": true,
       "startup_s": 82.15,
       "gmi_live_mb": 66774,
-      "times_s": [2.977, 2.967],
+      "times_s": [
+        2.977,
+        2.967
+      ],
       "two_runs_identical": true,
-      "finish_reasons": ["stop", "stop"],
+      "finish_reasons": [
+        "stop",
+        "stop"
+      ],
       "completion_tokens": 182,
       "stop_wait_s": 8.07,
       "vram_zero_after": true
     },
-    "notes": "单流断点镜像下载 16 GB 权重 + --cuda-graph-max-bs 16 启动仅 82.15s，两次 temperature=0 一致输出 Paris。"
+    "notes": "单流断点镜像下载 16 GB 权重 + --cuda-graph-max-bs 16 启动仅 82.15s，两次 temperature=0 一致输出 Paris。",
+    "category": "sglang-serving"
   }
 ]

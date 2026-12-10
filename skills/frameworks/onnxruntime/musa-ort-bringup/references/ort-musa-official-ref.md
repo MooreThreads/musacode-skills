@@ -11,7 +11,7 @@
 - 模型接入与双对照规范（含 `disable_cpu_ep_fallback=1`）：`https://docs.mthreads.com/onnxruntime-musa/ONNXRuntime-MUSA/model_integration`
 - 常见问题与静态维度对齐：`https://docs.mthreads.com/onnxruntime-musa/ONNXRuntime-MUSA/faq`
 
-> 注意：同站 M1000 文档（`onnxruntime-musa-m1000`）中的 `.whl` 为 `linux_aarch64`，**不可用于 x86_64 S5000 机器**。
+> 注意：同站 M1000 文档（`onnxruntime-musa-m1000`）中的 `.whl` 为 `linux_aarch64`，仅适用于 M1000 架构，不适用于 `x86_64` S5000 机器。
 
 ## 2. S5000 公开发行版下载直链（`x86_64` / `cp310` / MUSA SDK 4.3.8）
 - **对应官方版本**：`OrtMusaV0.27.7`（`onnxruntime_musa-1.23.0+musa.26d77422`）

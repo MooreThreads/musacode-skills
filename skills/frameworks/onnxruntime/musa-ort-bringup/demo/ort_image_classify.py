@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generic T7 ONNX Runtime MUSA verification script for pre-existing ONNX image classification models."""
+"""Generic ONNX Runtime MUSA verification script for pre-existing ONNX image classification models."""
 from __future__ import annotations
 
 import argparse
