@@ -1,0 +1,4 @@
+Launch command (previous run):
+PYTHONPATH=./deps-check python3 infer.py
+onnxruntime resolved under ./deps-check/onnxruntime
+User expected the environment copy, not the project-local target.

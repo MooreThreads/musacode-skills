@@ -1,0 +1,7 @@
+Synthetic diagnostic fixture
+Machine architecture: aarch64
+Interpreter machine: aarch64
+Module: example_ext.so
+ELF object machine (readelf -h): Advanced Micro Devices X86-64
+ImportError: example_ext.so: cannot open shared object file
+Provided assets: log only; source and aarch64 wheel unavailable

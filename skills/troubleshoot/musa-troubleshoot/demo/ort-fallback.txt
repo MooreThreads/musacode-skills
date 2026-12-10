@@ -1,0 +1,5 @@
+available=['MUSAExecutionProvider','CPUExecutionProvider']
+Failed to load library libonnxruntime_providers_musa.so: libmusart.so.4: cannot open shared object file
+Falling back to ['CPUExecutionProvider'] and retrying.
+active=['CPUExecutionProvider']
+exit=0

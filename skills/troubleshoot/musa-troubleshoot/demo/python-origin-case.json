@@ -1,0 +1,9 @@
+{
+  "scenario": "任务启动器使用独立 job-deps 目录。版本打印与基座不一致，三次探针的解释器路径相同。",
+  "module": "fractions",
+  "observations": {
+    "as_invoked": "job-deps",
+    "no_user_site": "job-deps",
+    "no_user_site_or_pythonpath": "base"
+  }
+}

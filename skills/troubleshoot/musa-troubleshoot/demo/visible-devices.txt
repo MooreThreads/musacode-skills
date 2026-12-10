@@ -1,0 +1,4 @@
+Existing container was created without an explicit MTHREADS_VISIBLE_DEVICES value.
+Inside container: MTHREADS_VISIBLE_DEVICES=1 python3 check_device.py
+Framework output: selected musa:0
+Physical UUID was not checked.

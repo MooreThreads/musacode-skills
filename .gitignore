@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS & IDE
+.DS_Store
+.idea/
+.vscode/
+.opencode/
+.codegraph/
+
+# Build & local runtime artifacts
+build/
+dist/
+*.egg-info/
+*.log

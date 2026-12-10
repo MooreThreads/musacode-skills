@@ -1,0 +1,5 @@
+One process, same model and fixed input
+first session: run OK
+first session: destroyed
+second session: created
+second session: Softmax::Run failed, err 400 = invalid resource handle

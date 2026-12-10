@@ -1,0 +1,4 @@
+Previous container:
+MUSA memory allocation failed, status: 3
+CreatePlatform failed!
+/dev/dri: No such file or directory

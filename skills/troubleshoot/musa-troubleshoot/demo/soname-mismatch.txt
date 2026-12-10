@@ -1,0 +1,3 @@
+readelf -d provider library: NEEDED [libmusart.so.4]
+SDK library directory listing: libmusart.so.5
+loader: libmusart.so.4 => not found

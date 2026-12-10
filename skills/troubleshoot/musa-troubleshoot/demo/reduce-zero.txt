@@ -1,0 +1,4 @@
+Synthetic summary: Reduce silent zero
+active=MUSAExecutionProvider
+ReduceSum(path=MUSA, input=[1,2,3], axes=[0])
+CPU expected=6, observed=0, status=success

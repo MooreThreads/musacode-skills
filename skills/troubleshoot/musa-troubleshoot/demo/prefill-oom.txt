@@ -1,0 +1,5 @@
+load complete
+request started: seq_len=8192, concurrency=1
+prefill started
+torch.OutOfMemoryError: MUSA out of memory. Tried to allocate 512 MiB.
+request failed before first generated token
